@@ -44,10 +44,14 @@ def run_pipeline(source, target):
         print("Only JSON output supported for now") 
         return
         
-    # Simple query for testing
-    query = "SELECT * FROM users LIMIT 10"
+    # BUG: This breaks if users table doesn't exist!
+    # TODO: make query configurable
+    query = "SELECT * FROM users LIMIT 10" 
     data = read_from_postgres(source, query)
-    write_to_json(data, target)
+    if data:
+        write_to_json(data, target)
+    else:
+        print("No data found or query failed")
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:
