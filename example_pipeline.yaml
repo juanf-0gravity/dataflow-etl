@@ -1,0 +1,13 @@
+# Trying YAML config instead of hardcoding everything
+# This might be overkill but let's see
+
+source:
+  type: postgres
+  connection: postgresql://user:pass@localhost/mydb  
+  query: "SELECT id, name, email FROM users WHERE created_at > '2019-01-01'"
+
+target:
+  type: json_file
+  path: output/users.json
+
+# TODO: add transformations, validation, etc.
