@@ -37,3 +37,19 @@ class JSONWriter:
 
 # This is better but still not great
 # Need to think about a proper plugin architecture
+
+class CSVWriter:
+    """Added CSV support - someone asked for it"""
+    def __init__(self, filename):
+        self.filename = filename
+        
+    def write(self, data):
+        import csv
+        if not data:
+            return
+            
+        with open(self.filename, 'w', newline='') as f:
+            writer = csv.DictWriter(f, fieldnames=data[0].keys())
+            writer.writeheader()
+            writer.writerows(data)
+        print(f"Wrote {len(data)} records to {self.filename}")
