@@ -12,9 +12,10 @@ from enum import Enum
 from typing import List, Optional, Dict, Any, Union
 from dataclasses import dataclass, field
 
-from dataflow.connectors.base import Source, Sink
-from dataflow.processors.base import Processor
-from dataflow.quality.validator import Validator
+# Simplified imports for now - still figuring out architecture
+# from dataflow.connectors.base import Source, Sink  
+# from dataflow.processors.base import Processor
+# from dataflow.quality.validator import Validator
 
 
 class PipelineStatus(Enum):
