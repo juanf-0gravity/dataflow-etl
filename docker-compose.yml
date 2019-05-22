@@ -1,0 +1,28 @@
+version: '3.7'
+
+services:
+  dataflow:
+    build: .
+    ports:
+      - "5000:5000"
+    environment:
+      - DB_PASSWORD=test123
+    depends_on:
+      - postgres
+    volumes:
+      - .:/app
+      - ./output:/app/output
+
+  postgres:
+    image: postgres:11
+    environment:
+      POSTGRES_DB: dataflow_test
+      POSTGRES_USER: postgres  
+      POSTGRES_PASSWORD: test123
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:
