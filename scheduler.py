@@ -50,6 +50,7 @@ class PipelineScheduler:
                 
         except Exception as e:
             logger.error(f"Error running pipeline {pipeline_config}: {e}")
+            # TODO: add proper error notifications (email, slack, etc)
     
     def start(self):
         """Start the scheduler"""
