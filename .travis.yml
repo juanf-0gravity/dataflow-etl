@@ -1,0 +1,249 @@
+# DataFlow - Enterprise Data Pipeline Platform
+# Travis CI configuration for automated testing and deployment
+
+language: python
+
+# Test on multiple Python versions
+python:
+  - "3.7"
+  - "3.8"
+
+# Use Ubuntu Bionic
+dist: bionic
+
+# Enable services
+services:
+  - docker
+  - postgresql
+  - redis-server
+
+# Environment variables
+env:
+  global:
+    - PYTHONPATH=$TRAVIS_BUILD_DIR
+    - DATAFLOW_ENV=test
+    - POSTGRES_HOST=localhost
+    - POSTGRES_USER=postgres
+    - POSTGRES_DB=dataflow_test
+    - REDIS_HOST=localhost
+
+# Cache dependencies
+cache:
+  pip: true
+  directories:
+    - $HOME/.cache/pip
+    - node_modules
+
+# Build matrix for different configurations
+matrix:
+  include:
+    # Main test suite
+    - python: "3.7"
+      env: TOXENV=py37
+    - python: "3.8" 
+      env: TOXENV=py38
+    
+    # Code quality checks
+    - python: "3.7"
+      env: TOXENV=lint
+    - python: "3.7"
+      env: TOXENV=type-check
+    
+    # Security checks
+    - python: "3.7"
+      env: TOXENV=security
+    
+    # Documentation build
+    - python: "3.7"
+      env: TOXENV=docs
+    
+    # Integration tests
+    - python: "3.7"
+      env: TOXENV=integration
+      services:
+        - docker
+        - postgresql
+        - redis-server
+    
+    # Performance benchmarks
+    - python: "3.7"
+      env: TOXENV=benchmark
+  
+  allow_failures:
+    - env: TOXENV=benchmark
+
+# Install dependencies
+before_install:
+  # Update package lists
+  - sudo apt-get update -qq
+  
+  # Install system dependencies
+  - sudo apt-get install -y build-essential libpq-dev
+  
+  # Install Docker Compose
+  - sudo rm /usr/local/bin/docker-compose
+  - curl -L https://github.com/docker/compose/releases/download/1.25.0/docker-compose-`uname -s`-`uname -m` > docker-compose
+  - chmod +x docker-compose
+  - sudo mv docker-compose /usr/local/bin
+  
+  # Setup PostgreSQL database
+  - psql -c 'create database dataflow_test;' -U postgres
+  - psql -c "create user dataflow with password 'test_password';" -U postgres
+  - psql -c "grant all privileges on database dataflow_test to dataflow;" -U postgres
+
+install:
+  # Upgrade pip and setuptools
+  - pip install --upgrade pip setuptools wheel
+  
+  # Install tox for test orchestration
+  - pip install tox tox-travis
+  
+  # Install development dependencies
+  - pip install -e .[dev,all]
+
+# Set up test environment
+before_script:
+  # Start Redis if not running
+  - redis-server --daemonize yes
+  
+  # Wait for services to be ready
+  - sleep 3
+  
+  # Run database migrations
+  - python -c "from dataflow.core.db import init_db; init_db()" || true
+
+# Run tests
+script:
+  # Run tox for the specific environment
+  - tox
+
+# After successful tests
+after_success:
+  # Upload coverage to Codecov
+  - pip install codecov
+  - codecov
+  
+  # Build Docker image for master branch
+  - |
+    if [[ "$TRAVIS_BRANCH" == "master" && "$TOXENV" == "py37" ]]; then
+      echo "Building Docker image..."
+      docker build -t dataflow/dataflow-platform:$TRAVIS_COMMIT .
+      docker tag dataflow/dataflow-platform:$TRAVIS_COMMIT dataflow/dataflow-platform:latest
+    fi
+
+# Deployment
+before_deploy:
+  # Build distribution packages
+  - python setup.py sdist bdist_wheel
+
+deploy:
+  # Deploy to PyPI on tagged releases
+  - provider: pypi
+    username: "__token__"
+    password:
+      secure: "encrypted-pypi-token-here"
+    distributions: "sdist bdist_wheel"
+    on:
+      tags: true
+      python: "3.7"
+      condition: $TOXENV = py37
+  
+  # Deploy Docker image to Docker Hub
+  - provider: script
+    script: bash scripts/deploy-docker.sh
+    on:
+      branch: master
+      python: "3.7"
+      condition: $TOXENV = py37
+  
+  # Deploy documentation to GitHub Pages
+  - provider: pages
+    skip_cleanup: true
+    github_token: $GITHUB_TOKEN
+    local_dir: docs/_build/html
+    on:
+      branch: master
+      python: "3.7"
+      condition: $TOXENV = docs
+
+# Notifications
+notifications:
+  email:
+    recipients:
+      - team@dataflow.io
+    on_success: change
+    on_failure: always
+  
+  slack:
+    rooms:
+      - secure: "encrypted-slack-webhook-here"
+    on_success: change
+    on_failure: always
+    template:
+      - "Build <%{build_url}|#%{build_number}> (<%{compare_url}|%{commit}>) of %{repository}@%{branch} by %{author} %{result} in %{duration}"
+
+# Build stages for complex workflows
+stages:
+  - name: test
+  - name: integration
+    if: branch = master OR type = pull_request
+  - name: deploy
+    if: branch = master AND type != pull_request
+
+jobs:
+  include:
+    # Test stage
+    - stage: test
+      script: make ci-test
+    
+    # Integration test stage
+    - stage: integration
+      script:
+        - docker-compose up -d postgres redis kafka
+        - sleep 30
+        - make test-integration
+        - docker-compose down
+    
+    # Deployment stage
+    - stage: deploy
+      script: skip
+      before_deploy: make build
+      deploy:
+        - provider: script
+          script: make deploy-staging
+          on:
+            branch: master
+        - provider: script  
+          script: make deploy-production
+          on:
+            tags: true
+
+# Additional configuration
+addons:
+  # Code quality tools
+  code_climate:
+    repo_token: "code-climate-token-here"
+  
+  # Security scanning
+  sonarcloud:
+    organization: "dataflow-org"
+    token:
+      secure: "encrypted-sonar-token-here"
+  
+  # PostgreSQL version
+  postgresql: "11"
+  
+  # APT packages
+  apt:
+    packages:
+      - postgresql-11
+      - postgresql-client-11
+      - redis-server
+
+# Environment-specific configurations
+env:
+  matrix:
+    - TOXENV=py37-django22
+    - TOXENV=py37-django30
+    - TOXENV=py38-django22
+    - TOXENV=py38-django30
